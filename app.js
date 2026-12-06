@@ -8,7 +8,7 @@ function toast(t){$('toast').textContent=t;$('toast').style.display='block';clea
 function save(){try{localStorage.setItem('cuaderno-v1',JSON.stringify(marks))}catch{toast('无法本地保存；请导出学习记录备份')}}
 for(const [id,key] of [['course','course'],['topic','topic']]){[...new Set(DATA.map(e=>e[key]))].forEach(v=>$(id).add(new Option(v,v)))}VERBS.forEach(v=>$('verb').add(new Option(v.verb+' · '+v.meaning,v.verb)));
 function match(){const words=norm($('q').value.trim()).split(/\s+/).filter(Boolean);return DATA.filter(e=>!['course','topic','kind'].some(k=>$(k).value&&e[k]!==$(k).value)&&(!$('verb').value||e.verbs.includes($('verb').value))&&(!$('state').value||($('state').value==='new'?!marks[e.id]:marks[e.id]===$('state').value))&&words.every(w=>norm(JSON.stringify(e)).includes(w)))}
-function phonetic(e){const tips=['重音符号 á / é / í / ó / ú 标出重读音节；h 通常不发音，j 接近较强的喉擦音。'];if(/ll|\by\b/i.test(e.es))tips.push('本句 ll / y：拉普拉塔地区常读近 sh 或 zh，其他地区可不同。');if(/tenés|querés|hablás|llamás|recomendás|hacés|podés|mostrás/.test(e.es))tips.push('vos 形式的带重音词尾要重读：如 ten-ÉS、que-RÉS。');if(/\bñ/i.test(e.es)||e.es.includes('ñ'))tips.push('ñ 接近连在一起的 ny，如 español。');return tips.join(' ')}
+function phonetic(e){if(e.pronunciation)return e.pronunciation;const tips=['重音符号 á / é / í / ó / ú 标出重读音节；h 通常不发音，j 接近较强的喉擦音。'];if(/ll|\by\b/i.test(e.es))tips.push('本句 ll / y：拉普拉塔地区常读近 sh 或 zh，其他地区可不同。');if(/tenés|querés|hablás|llamás|recomendás|hacés|podés|mostrás/.test(e.es))tips.push('vos 形式的带重音词尾要重读：如 ten-ÉS、que-RÉS。');if(/\bñ/i.test(e.es)||e.es.includes('ñ'))tips.push('ñ 接近连在一起的 ny，如 español。');return tips.join(' ')}
 function breakdown(e){const words=[...new Set(e.es.toLowerCase().match(/[a-záéíóúüñ]+/g)||[])];return [...e.vocab,...words.filter(w=>glossary[w]).map(w=>w+' = '+glossary[w])];}
 function examples(e){if(e.examples)return e.examples;const v=VERBS.find(v=>e.verbs.includes(v.verb));if(v)return v.examples;return ['Gracias. — De nada.|谢谢。——不客气。','Un café, por favor. — Acá tenés.|请来杯咖啡。——给你。']}
 function card(e){const status=marks[e.id];return `<article class="card" data-id="${e.id}"><div class="meta">${esc(e.course)} · ${esc(e.topic)} <span class="badge">${e.kind}</span></div><div class="es" lang="es-AR">${esc(e.es)}</div><div class="zh">${esc(e.zh)}</div><div class="actions"><button data-act="say">▶ 朗读</button><button data-act="review" class="${status==='review'?'on':''}" aria-pressed="${status==='review'}">待复习</button><button data-act="done" class="${status==='done'?'on':''}" aria-pressed="${status==='done'}">已掌握</button></div><details><summary>发音 · 拆解 · 例句${e.forms?' · 人称变化':''}</summary><p class="note">【训练事实｜置信度：高】${esc(phonetic(e))}</p><h4>词汇与结构</h4><ul>${breakdown(e).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${e.forms?'<table>'+['我 yo','你 vos','他／她／您','我们','他们／你们','你 tú','你们 vosotros'].map((x,i)=>`<tr><td>${x}</td><td lang="es">${esc(e.forms[i])}</td></tr>`).join('')+'</table>':''}<h4>补充例句</h4>${examples(e).map(x=>{const a=x.split('|');return `<p><span lang="es">${esc(a[0])}</span><br>${esc(a[1])}</p>`}).join('')}<p class="note">动词原型：${e.verbs.join(' / ')||'本条未标注动词'} · 释义与结构【训练事实｜高】</p></details></article>`}
@@ -24,3 +24,16 @@ $('swap').onclick=()=>{const eligible=templates.filter(t=>pool.some(e=>t.match.t
 $('export').onclick=()=>{const blob=new Blob([JSON.stringify({version:1,marks},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='spanish-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $('import').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(d.version!==1||!d.marks||typeof d.marks!=='object'||Array.isArray(d.marks))throw Error();const ids=new Set(DATA.map(x=>x.id));for(const [k,v]of Object.entries(d.marks))if(ids.has(k)&&['done','review'].includes(v))marks[k]=v;save();render();$('storage').textContent='记录已合并导入。'}catch{$('storage').textContent='导入失败：请选择本站导出的有效记录文件。'}e.target.value=''};
 render();
+
+const topicLinks=document.getElementById('topicLinks');
+if(topicLinks){
+ const topicNames=[...new Set(DATA.filter(e=>e.kind==='词汇').map(e=>e.topic))];
+ topicLinks.innerHTML=topicNames.map(t=>'<button type="button" data-vocab-topic="'+esc(t)+'">'+esc(t)+'</button>').join('');
+ topicLinks.addEventListener('click',e=>{
+  const b=e.target.closest('[data-vocab-topic]');if(!b)return;
+  $('q').value='';for(const k of ['course','topic','verb','kind','state'])$(k).value='';
+  $('topic').value=b.dataset.vocabTopic;$('kind').value='词汇';
+  $('practice').hidden=true;limit=20;render();
+  $('list').scrollIntoView({behavior:'smooth',block:'start'});
+ });
+}
